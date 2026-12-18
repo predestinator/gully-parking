@@ -1,0 +1,62 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+body { margin: 0; width: 1366px; height: 820px; background: #f7f4ec; color: #1f2a24; font-family: "Noto Sans", system-ui, sans-serif; }
+.wrap { padding: 36px 48px; }
+h1 { margin: 0 0 4px; font-size: 34px; }
+.sub { color: #5d6b63; margin-bottom: 22px; font-size: 18px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.file { background: #fffdf8; border: 1px solid #dcd8cc; border-radius: 12px; overflow: hidden; }
+.file h2 { margin: 0; padding: 8px 14px; font-size: 15px; background: #efeadd; font-family: "DejaVu Sans Mono", monospace; font-weight: 600; }
+pre { margin: 0; padding: 10px 14px; font: 13.5px/1.45 "DejaVu Sans Mono", monospace; white-space: pre; }
+.k { color: #7a4410; } .s { color: #2f6b4f; } .c { color: #7b857f; }
+.foot { margin-top: 18px; font-size: 17px; color: #3d4a43; }
+</style></head><body><div class="wrap">
+<h1>Backend on AWS Amplify Gen 2</h1>
+<div class="sub">Auth, data and one Lambda, defined in TypeScript and deployed with <code>npx ampx</code>.</div>
+<div class="grid">
+  <div class="file"><h2>amplify/auth/resource.ts</h2><pre><span class="k">export const</span> auth = defineAuth({
+  loginWith: { email: <span class="k">true</span> },
+  userAttributes: {
+    preferredUsername: { mutable: <span class="k">true</span>, required: <span class="k">false</span> },
+  },
+});</pre></div>
+  <div class="file"><h2>amplify/functions/notify-blocked-gate/resource.ts</h2><pre><span class="k">export const</span> notifyBlockedGate = defineFunction({
+  name: <span class="s">'notify-blocked-gate'</span>,
+  entry: <span class="s">'./handler.ts'</span>,
+  timeoutSeconds: <span class="k">10</span>,
+  resourceGroupName: <span class="s">'data'</span>,
+});</pre></div>
+  <div class="file"><h2>amplify/data/resource.ts</h2><pre>Agreement: a.model({
+  placeId: a.id().required(),
+  proposerId: a.string().required(),
+  neighbourId: a.string().required(),
+  rule: a.string().required(),
+  days: a.integer().array().required(),
+  start: a.integer().required(),
+  end: a.integer().required(),
+  status: a.enum([<span class="s">'proposed'</span>, <span class="s">'countered'</span>, <span class="s">'confirmed'</span>,
+    <span class="s">'declined'</span>, <span class="s">'withdrawn'</span>, <span class="s">'expired'</span>]),
+  <span class="c">// ...expiresAt, history, parties</span>
+}),
+
+sendBlockedGateNotice: a.mutation()
+  .arguments({ gateId: a.id().required(), vehicleTag: a.string().required(),
+    fromId: a.string().required(), channel: a.string().required() })
+  .handler(a.handler.function(notifyBlockedGate))
+  .authorization(allow =&gt; [allow.authenticated()]),</pre></div>
+  <div class="file"><h2>amplify/backend.ts + the Lambda check</h2><pre><span class="k">defineBackend</span>({ auth, data, notifyBlockedGate });
+
+<span class="c">// notify-blocked-gate/decide.ts, shared with local demo mode</span>
+<span class="k">const</span> rate = checkRateLimit(lane.notices, req.fromId, tag, gate.id, now);
+<span class="k">if</span> (!rate.ok) <span class="k">return</span> rate;
+
+<span class="k">const</span> rule = ruleForGate(gate.id, lane.agreements, now);
+<span class="k">return</span> {
+  ok: <span class="k">true</span>,
+  message: buildNoticeMessage({ from, gate, vehicleTag: tag, rule }),
+  agreementId: rule?.id ?? <span class="k">null</span>,
+  ownerId: vehicle?.ownerId ?? <span class="k">null</span>,
+};</pre></div>
+</div>
+<div class="foot">Signed-in neighbours can read notices. Only the Lambda writes them, so the rate limit cannot be skipped from the browser.</div>
+</div></body></html>
