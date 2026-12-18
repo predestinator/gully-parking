@@ -1,0 +1,1 @@
+import{tt as e}from"./fetch-C0E7U7u5.js";var t={convert(t,n={urlSafe:!1,skipPadding:!1}){let r=typeof t==`string`?t:function(e){return Array.from(e,e=>String.fromCodePoint(e)).join(``)}(t),i=e()(r);return n.urlSafe&&(i=i.replace(/\+/g,`-`).replace(/\//g,`_`)),n.skipPadding&&(i=i.replace(/=/g,``)),i}};export{t};
