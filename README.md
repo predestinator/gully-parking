@@ -156,4 +156,4 @@ To record it again: build, run `npx vite preview --port 4317`, then `node demo/r
 
 ## Status
 
-The repository is private. The app has not been deployed to AWS yet, so there is no public URL.
+The repository is public under the MIT license. A preview of the local demo mode is at https://predestinator.github.io/gully-parking/. The app has not been deployed to AWS Amplify Hosting yet.
