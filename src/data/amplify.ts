@@ -3,6 +3,7 @@ import type { Schema } from '../../amplify/data/resource';
 import type { Agreement, Incident, Notice } from '../../shared/types';
 import { propose as proposeAgreement, transition, expireStale, AgreementError, type Action, type Proposal } from '../../shared/agreements';
 import { toAgreement, toNotice, toPlace } from '../../amplify/functions/notify-blocked-gate/records';
+import { NEIGHBOURS, PLACES, VEHICLES, seedAgreements, seedNotices } from '../../shared/seed';
 import type { LaneState, LaneStore, NoticeInput, NoticeOutcome } from './types';
 
 const client = generateClient<Schema>();
@@ -19,6 +20,7 @@ export class AmplifyStore implements LaneStore {
   private watching = false;
 
   async load(): Promise<LaneState> {
+    if ((await client.models.Place.list({ limit: 1 })).data.length === 0) await this.seed();
     const [neighbours, places, vehicles, agreements, notices, incidents] = await Promise.all([
       client.models.Neighbour.list({ limit: 200 }),
       client.models.Place.list({ limit: 200 }),
@@ -54,6 +56,40 @@ export class AmplifyStore implements LaneStore {
     client.models.Agreement.observeQuery().subscribe({ next: bump });
     client.models.Notice.observeQuery().subscribe({ next: bump });
     client.models.Incident.observeQuery().subscribe({ next: bump });
+  }
+
+  // First sign-in on a fresh backend fills the lane with the sample data.
+  private async seed() {
+    const ids = new Map<string, string>();
+    for (const n of NEIGHBOURS) {
+      const saved = check(await client.models.Neighbour.create({ name: n.name, home: n.home }));
+      ids.set(n.id, saved.id);
+    }
+    const who = (id: string) => ids.get(id) ?? id;
+    for (const p of PLACES) {
+      const saved = check(await client.models.Place.create({ name: p.name, kind: p.kind, lat: p.lat, lng: p.lng, note: p.note, keeperId: who(p.keeperId) }));
+      ids.set(p.id, saved.id);
+    }
+    for (const v of VEHICLES) {
+      await client.models.Vehicle.create({ tag: v.tag, ownerId: who(v.ownerId), label: v.label });
+    }
+    const now = new Date();
+    for (const ag of seedAgreements(now)) {
+      const saved = check(await client.models.Agreement.create({
+        ...this.row(ag),
+        placeId: ids.get(ag.placeId)!,
+        proposerId: who(ag.proposerId),
+        neighbourId: who(ag.neighbourId),
+        awaitingId: ag.awaitingId ? who(ag.awaitingId) : null,
+        parties: [who(ag.proposerId), who(ag.neighbourId)],
+        history: JSON.stringify(ag.history.map(h => ({ ...h, by: h.by === 'system' ? h.by : who(h.by) }))),
+      }));
+      ids.set(ag.id, saved.id);
+    }
+    // Notices can only be written by the Lambda, so seed them through the mutation.
+    for (const n of seedNotices(now)) {
+      await client.mutations.sendBlockedGateNotice({ gateId: ids.get(n.gateId)!, vehicleTag: n.vehicleTag, fromId: who(n.fromId), channel: n.channel });
+    }
   }
 
   subscribe(fn: () => void): () => void {

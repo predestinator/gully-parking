@@ -75,7 +75,7 @@ With AWS credentials configured:
 npx ampx sandbox
 ```
 
-The sandbox writes `amplify_outputs.json` to the project root. When that file exists, the app configures Amplify, asks neighbours to sign in with email through the Amplify Authenticator, and reads and writes through AppSync. Blocked-gate notices go through the `sendBlockedGateNotice` mutation, which runs the Lambda.
+The sandbox writes `amplify_outputs.json` to the project root. When that file exists, the app configures Amplify, asks neighbours to sign in with email through the Amplify Authenticator, and reads and writes through AppSync. The first sign-in on an empty backend fills it with the sample lane. Blocked-gate notices go through the `sendBlockedGateNotice` mutation, which runs the Lambda.
 
 For hosting, connect the repository in the Amplify console. `amplify.yml` builds the backend with `ampx pipeline-deploy` and the frontend with `npm run build`.
 
